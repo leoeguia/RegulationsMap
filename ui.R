@@ -1,121 +1,116 @@
-library(shiny)
-library(shinythemes)
-library(leaflet)
-library(maps)
-library(rintrojs)
-library(sf)
-library(dplyr)
 
 
-ui <- fluidPage(
-  
-  theme = shinytheme("cerulean"),
-  
-  titlePanel(
-    "Gulf Fisheries Regulations Map",
-    windowTitle = "Gulf Regulations Map"
-  ),
-  
-  introjsUI(),
-  
-  sidebarLayout(
-    
-    sidebarPanel(
-      width = 2,
+ui <- fluidPage(theme = shinytheme("cerulean"),
+  titlePanel("Gulf Fisheries Regulations Map", windowTitle = "Gulf Regulations Map"),
+  introjsUI(),sidebarLayout(
+   
+#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~    
+  # Sidebar --------------------------------------------------------------------
+#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~  
+    sidebarPanel(width = 2,
+                             
+      ## Introduction Text -----
+      helpText("This tool displays federal fishing management areas and boundaries in the Gulf of America with associated fishing or anchoring regulations made by the Gulf Council and NOAA.
+               For species specific regulations please visit our",
+               tags$a(href = "https://gulfcouncil.org/fishing-regulations/federal-fishing-regulations/",
+                      target = "_blank", "federal fishing regulations")),
       
-      checkboxInput(
-        inputId = "anchoring",
-        label = "Highlight areas where anchoring is not allowed",
-        value = FALSE
-      ),
+      ## Anchoring check box -----
+      checkboxInput(inputId = "anchoring",
+                    label = "Highlight areas where anchoring is not allowed", 
+                    value = FALSE),
+      br(),
+      
+      ## Sector filters -----
+      checkboxGroupInput(inputId = "sector",
+                         label = "Select Fishing Sector:",
+                         choices = c("Recreational" = "rec",
+                                     "Commercial" = "comm"),
+                         selected = character(0)),
+      
+      ## FMP Filter -----
+      conditionalPanel(condition = "input.sector.includes('comm')",
+        checkboxGroupInput(inputId = "species_group",
+                           label = "Fishery:",
+                           choices = c("Mackerel/Cobia",
+                                       "Reef Fish",
+                                       "Spiny Lobster",
+                                       "Shrimp"),
+                           selected = character(0))),
+      
+      ## Commercial Restriction Type Filter -----
+      # conditionalPanel(condition = "input.sector.includes('comm')",
+      #   checkboxGroupInput(inputId = "restriction_type",
+      #     label = "Filter for specific restriction type:",
+      #     choices = c("Gear" = "gear",
+      #                 "Possession" = "possession"),
+      #     selected = character(0))),
+      
+      
+      ## Jurisdictional Boundaries -----
+      conditionalPanel(condition = "input.sector && input.sector.length > 0",
+                       checkboxGroupInput(inputId = "boundary", 
+                                          label = "Jurisdictional Boundary",
+                                          choices = character(0),
+                                          selected = character(0))),
       
       br(),
       
-      # Sector filters
-      checkboxGroupInput(
-        inputId = "sector",
-        label = "Select Fishing Sector:",
-        choices = c(
-          "Recreational" = "rec",
-          "Commercial" = "comm"
-        ),
-        selected = character(0)
-      ),
+      ## Disclaimer text -----
+      helpText("This tool is prepared for general purposes and has no legal force or effect.
+               Visit the", 
+               tags$a(href = "https://www.ecfr.gov/", target = "_blank", "eCFR"), 
+               "for official regulations.",
+               br(),br(),
+              
+      ## LAST UPDATED TEXT -----
+               "Last Modified: 11/20/2026"), #UPDATE EVERY TIME
       
-      conditionalPanel(
-        condition = "input.sector.includes('comm')",
-        checkboxGroupInput(
-          inputId = "species_group",
-          label = "Fishery:",
-          choices = c(
-            "Mackerel/Cobia",
-            "Reef Fish",
-            "Spiny Lobster",
-            "Shrimp"
-          ),
-          selected = character(0)
-        )
-      ),
+      ## Contact Email -----
+      tags$p("Email:", tags$a(href = "mailto:gulfcouncil@gulfcouncil.org", 
+                              "gulfcouncil@gulfcouncil.org"))
       
-      conditionalPanel(
-        condition = "input.sector.includes('comm')",
+      
+      ),#sidebarPanel
+      
+#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ 
+  # Main Panel -----------------------------------------------------------------
+#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    mainPanel(width = 10,fluidRow(
+      
+      ## Coordinate search bar -----
+        column(width = 5,textInput("coordinates","Search coordinates (Lat, Long):",
+               placeholder = "27 30, -89 30")),
         
-        checkboxGroupInput(
-          inputId = "restriction_type",
-          label = "Filter for specific restriction type:",
-          choices = c(
-            "Gear" = "gear",
-            "Possession" = "possession"
-          ),
-          selected = character(0)
-        )
-      ),
+        column(width = 2,
+          br())),
       
-      conditionalPanel(
-        condition = "input.sector.includes('rec') || 
-               (input.sector.includes('comm') && 
-                input.species_group.includes('Reef Fish'))",
+      ## Map -----
+      tags$div(style = "position: relative;",leafletOutput("map", height = "800px"),
         
-        checkboxGroupInput(
-          inputId = "reef_special_areas",
-          label = "Reef Fish Areas:",
-          choices = c(
-            "Gulf Hogfish Management Area" = "hogfish",
-            "Reef Fish Stressed Area" = "stressed"
-          ),
-          selected = character(0)
-        )
-      ),
+        ### Screenshot -----
+        actionButton("screenshot",label = NULL,icon = icon("camera"),
+          title = "Download map screenshot",
+          style = paste("position: absolute;",
+                        "bottom: 20px;",
+                        "right: 20px;",
+                        "z-index: 1000;",
+                        "background-color: white;",
+                        "border: 1px solid #666;")))
       
-      br(),
       
-      img(
-        src = "logo.jpg",
-        width = "75%",
-        align = "center",
-        style = "display:block; margin:auto;"
-      ),
-      
-      tags$p(
-        style = "text-align:center;",
-        "4107 W. Spruce St. Suite 200",
-        br(),
-        "Tampa, FL 33607",
-        br(),
-        "Email: gulfcouncil@gulfcouncil.org"
-      ),
-      helpText("This tool only provides information",
-               "on regulations made by the Gulf Council",
-               "and NOAA NMFS")
-    ),
-    
-    mainPanel(
-      width = 10,
-      
-      leafletOutput(
-        "map",
-        height = "800px"
-      )
-    )
-  )
-)
+      ) #mainPanel
+    ), #sidebarLayout
+  
+#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+# Coordinate search HTML -------------------------------------------------------
+#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  tags$script(HTML("$(document).on('keydown', '#coordinates', function(e) {
+                   if (e.key === 'Enter') {
+                   e.preventDefault();
+                   Shiny.setInputValue('coordinate_search', Math.random());
+                  }
+              });"))
+
+
+) #fluidPage
