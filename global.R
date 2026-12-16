@@ -69,3 +69,9 @@ boundary_sf <- st_transform(boundary_sf, 4326)
 # Replace only boundary geometries in display copy
 st_geometry(combined_display)[boundary_rows] <- st_geometry(boundary_sf)
 
+# Royal Red Exception: Separate line from polygons
+royal_red_line_sf <- combined_display %>%
+  filter(Name == "Royal Red 100-Fathom Exemption")
+
+other_polygons <- combined_display %>%
+  filter(Name != "Royal Red 100-Fathom Exemption")

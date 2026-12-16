@@ -79,14 +79,15 @@ hatch_lines_all <- make_hatch_lines(temp_areas_all)
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # Map Settings  ----------------------------------------------------------------
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
+options(shiny.fullstacktrace = TRUE)
 server <- function(input, output, session) {
 
   output$map <- renderLeaflet({
 
     #leaflet() %>%
     map <- leaflet(options = leafletOptions(preferCanvas = TRUE)) %>%
-
+      
+      addMapPane("hatchPane", zIndex = 399) %>%
       #ESRI Oceans Basemap
       addTiles(urlTemplate = "https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}",
         attribution = "Esri, GEBCO, NOAA, National Geographic, Garmin, HERE, Geonames.org, and the GIS User Community") %>%
@@ -279,7 +280,17 @@ server <- function(input, output, session) {
     
   }, ignoreInit = TRUE)
   
+  ### Clear Input Selections -----
+  observeEvent(input$clear, {
+    updateCheckboxInput(session, "anchoring", value = FALSE)
+    updateRadioButtons(session, "sector", selected = character(0))
+    updateCheckboxGroupInput(session, "species_group", selected = character(0))
+    updateCheckboxGroupInput(session, "boundary", selected = character(0))
+  })
   
+ 
+
+
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # Jurisdictional Boundary Filtering --------------------------------------------
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -383,7 +394,23 @@ server <- function(input, output, session) {
           commercial_match[] <- FALSE
           
         }
-      
+          ##### Reef Fish Longline Filtering -----
+        longline_names <- c("Reef Fish Bottom Longline Seasonal Prohibition",
+                            "Reef Fish Longline and Buoy Gear Restricted Area")
+        
+        # Exclude these areas from the general commercial filter
+        commercial_match <- commercial_match & !(combined$Name %in% longline_names)
+        
+        # Add them back only when selected
+        longline_match <- rep(FALSE, nrow(combined))
+        
+        if ("comm" %in% input$sector && "Reef Fish" %in% input$species_group &&
+            !is.null(input$longline) && length(input$longline) > 0) {
+          
+          longline_match <- combined$Name %in% input$longline
+        }
+          
+          
         # #### Commercial restriction type filtering -----
         # if (!is.null(input$restriction_type) &&
         #     length(input$restriction_type) > 0) {
@@ -405,7 +432,7 @@ server <- function(input, output, session) {
         #   commercial_match <- commercial_match & restriction_match
         # }
       
-      sector_match <- sector_match | commercial_match
+      sector_match <- sector_match | commercial_match | longline_match
     }
     
     ## Anchoring Allowed -----
@@ -463,6 +490,10 @@ server <- function(input, output, session) {
     
     areas <- areas %>%
       arrange(desc(area_m2))
+    
+    polygon_areas <- areas %>%
+      filter(Name != "Royal Red 100-Fathom Exemption")
+    
     # ### Popup -----
     # areas$popup <- vapply(seq_len(nrow(areas)), function(i) {
     #   
@@ -523,6 +554,7 @@ server <- function(input, output, session) {
     current_groups <- current_groups[!is.na(current_groups) & current_groups != ""]
     current_groups <- current_groups[current_groups %in% names(species_colors)]
     
+    if("comm" %in% input$sector){
     if (length(current_groups) > 0) {
       for (group in current_groups) {
         legend_items <- c(legend_items,paste0("<div><span style='display:inline-block; width:18px; height:4px;",
@@ -531,7 +563,7 @@ server <- function(input, output, session) {
                                               group, "</div>"))
       }
     }
-    
+    }
     # Anchoring prohibited
     if (any(areas$anchoring_match, na.rm = TRUE)) {
       legend_items <- c(legend_items,"<div><span style='display:inline-block; width:18px; height:4px;
@@ -575,11 +607,12 @@ server <- function(input, output, session) {
                            "<strong>Map Legend</strong><br>",
                           paste(legend_items, collapse = ""),"</div>")
     
+    if("comm" %in% input$sector){
     proxy %>%
       addControl(html = htmltools::HTML(legend_html),
                  position = "topright",
                  layerId = "dynamicLegend")
-    
+    }
     if (nrow(areas) == 0) {
       return()
     }
@@ -593,12 +626,16 @@ server <- function(input, output, session) {
     
     
     # Regular management polygons
+    
+    ## Commercial
+    if ("comm" %in% input$sector) {
     proxy %>%
-      addPolygons(data = areas, fillColor = ~ifelse(input$anchoring & Anchoring_Allowed == "no","#FF0000",
+      addPolygons(data = polygon_areas, fillColor = ~ifelse(input$anchoring & Anchoring_Allowed == "no","#FF0000",
                                              ifelse(Name == "King Mackerel Western Zone","#9ACD32",
                                              ifelse(Name == "King Mackerel Northern Zone","#28A745",
                                              ifelse(Name =="King Mackerel Southern Zone", "#14452F",
-                                             ifelse(Name == "Reef Fish Longline and Buoy Gear Restricted Area", "#1c7ad9",
+                                             #ifelse(Name == "Reef Fish Longline and Buoy Gear Restricted Area", "#074bf7",
+                                             ifelse(Name == "Reef Fish Stressed Area", "#028fed",
                                                     species_colors[Species_Group]))))),
         
                   fillOpacity = ~ifelse(input$anchoring & Anchoring_Allowed == "no",0.75,
@@ -606,7 +643,8 @@ server <- function(input, output, session) {
                                                            "King Mackerel Western Zone",
                                                            "King Mackerel Northern Zone",
                                                            "King Mackerel Southern Zone"), 0.15,
-                                               ifelse(appearance == "solid",0.50,0))),
+                                               ifelse(Name == "Reef Fish Longline and Buoy Gear Restricted Area",0.25,
+                                                      ifelse(appearance == "solid",0.50,0)))),
                   
                   color = ~ifelse(Name == "Federal Waters Boundary Line","#000000",
                            ifelse(Name == "Reef Fish Jurisdictional Boundary Line", "#000080",
@@ -615,7 +653,8 @@ server <- function(input, output, session) {
                                   species_colors[Species_Group])))),
                   
                   weight = ~ifelse(input$anchoring & Anchoring_Allowed == "no",3, 
-                            ifelse(Name == "Reef Fish Stressed Area",1,2)),
+                            ifelse(Name %in% c("Reef Fish Stressed Area",
+                                               "Reef Fish Longline and Buoy Gear Restricted Area"),0.50,2)),
                   
                   opacity = 1,
                   
@@ -624,7 +663,45 @@ server <- function(input, output, session) {
                   group = "Management Areas",
                   label = ~Name,
                   popup = ~popup)
+      
+        if ("Shrimp" %in% input$species_group) {
+          proxy %>%
+      addPolylines(data = royal_red_line_sf,
+                   color = "#b30465",
+                   weight = 2,
+                   opacity = 1,
+                   group = "Management Areas",
+                   label = ~Name,
+                   popup = ~popup)
+        }
+    }
     
+    ## Recreational
+    else {
+      proxy %>%
+        addPolygons(data = polygon_areas, fillColor = ~ifelse(input$anchoring & Anchoring_Allowed == "no","#FF0000","#E69F00"),
+                    
+                    fillOpacity = ~ifelse(input$anchoring & Anchoring_Allowed == "no",0.75,
+                                          ifelse(Name == "Reef Fish Stressed Area", 0.15,
+                                                 ifelse(appearance == "solid",0.50,0))),
+                    
+                    color = ~ifelse(Name == "Federal Waters Boundary Line","#000000",
+                                    ifelse(Name == "Reef Fish Jurisdictional Boundary Line", "#000080",
+                                           ifelse(Name == "Gulf Hogfish Management Area", "#1c52d9",
+                                                  ifelse(anchoring_match & !(sector_match | special_match),"#FF0000",
+                                                         "#E69F00")))),
+                    
+                    weight = ~ifelse(input$anchoring & Anchoring_Allowed == "no",3, 
+                                     ifelse(Name == "Reef Fish Stressed Area",0.50,2)),
+                    
+                    opacity = 1,
+                    
+                    dashArray = ~ifelse(appearance == "line - dashed","8, 6", "0"),
+                    
+                    group = "Management Areas",
+                    label = ~Name,
+                    popup = ~popup)
+    }
     
     # # Create hatch lines for temporary-hatched polygons
     # temp_areas <- areas %>%
@@ -659,14 +736,47 @@ server <- function(input, output, session) {
         mutate(hatch_color = ifelse(input$anchoring & Anchoring_Allowed == "no", "#FF0000",
                                     unname(species_colors[Species_Group])))
       
+      # if (nrow(hatch_lines) > 0) {
+      #   
+      #   proxy %>%
+      #     addPolylines(data = hatch_lines,
+      #                  color = ~hatch_color,
+      #                  weight = 1.5,
+      #                  opacity = 0.9,
+      #                  group = "Management Area Hatching")
+      # }
       if (nrow(hatch_lines) > 0) {
         
-        proxy %>%
-          addPolylines(data = hatch_lines,
-                       color = ~hatch_color,
-                       weight = 1.5,
-                       opacity = 0.9,
-                       group = "Management Area Hatching")
+        ## Seasonal Bottom Longline Prohibition
+        seasonal_hatch <- hatch_lines %>%
+          filter(area_name %in% c("Reef Fish Bottom Longline Seasonal Prohibition",
+                                  "Texas Closure"))
+        
+        ## All Other Hatch Lines
+        other_hatch <- hatch_lines %>%
+          filter(!area_name %in% c("Reef Fish Bottom Longline Seasonal Prohibition",
+                                   "Texas Closure"))
+        
+        ## Draw Seasonal Hatch Lines Below Polygons
+        if (nrow(seasonal_hatch) > 0) {
+          proxy %>%
+            addPolylines(data = seasonal_hatch,
+                         color = ~hatch_color,
+                         weight = 1.5,
+                         opacity = 0.9,
+                         options = pathOptions(pane = "hatchPane"),
+                         group = "Management Area Hatching")
+        }
+        
+        ## Draw Remaining Hatch Lines Normally
+        if (nrow(other_hatch) > 0) {
+          proxy %>%
+            addPolylines(data = other_hatch,
+                         color = ~hatch_color,
+                         weight = 1.5,
+                         opacity = 0.9,
+                         group = "Management Area Hatching")
+        }
       }
     }
   }) # observe

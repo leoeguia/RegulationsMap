@@ -22,14 +22,21 @@ ui <- fluidPage(theme = shinytheme("cerulean"),
       br(),
       
       ## Sector filters -----
-      checkboxGroupInput(inputId = "sector",
+      radioButtons(inputId = "sector",
                          label = "Select Fishing Sector:",
                          choices = c("Recreational" = "rec",
                                      "Commercial" = "comm"),
                          selected = character(0)),
       
+      # checkboxGroupInput(inputId = "sector",
+      #                    label = "Select Fishing Sector:",
+      #                    choices = c("Recreational" = "rec",
+      #                                "Commercial" = "comm"),
+      #                    selected = character(0)),
+      # 
+      
       ## FMP Filter -----
-      conditionalPanel(condition = "input.sector.includes('comm')",
+      conditionalPanel(condition = "input.sector =='comm'",
         checkboxGroupInput(inputId = "species_group",
                            label = "Fishery:",
                            choices = c("Mackerel/Cobia",
@@ -46,6 +53,15 @@ ui <- fluidPage(theme = shinytheme("cerulean"),
       #                 "Possession" = "possession"),
       #     selected = character(0))),
       
+      ## Reef Fish Longline Specific Filters -----
+      conditionalPanel(condition = "input.sector == 'comm' && input.species_group.includes ('Reef Fish')",
+                       checkboxGroupInput(inputId = "longline",
+                                          label = "Longline Restrictions",
+                                          choices = c("Bottom Longline Seasonal Prohibition" = "Reef Fish Bottom Longline Seasonal Prohibition",
+                                                      "Longline and Buoy Gear Restricted Area" = "Reef Fish Longline and Buoy Gear Restricted Area"),
+                                          selected = character(0))),
+      
+      
       
       ## Jurisdictional Boundaries -----
       conditionalPanel(condition = "input.sector && input.sector.length > 0",
@@ -56,6 +72,12 @@ ui <- fluidPage(theme = shinytheme("cerulean"),
       
       br(),
       
+      ## Clear Selections -----
+      actionButton("clear", "Clear selections"),
+      
+      br(),
+      
+      
       ## Disclaimer text -----
       helpText("This tool is prepared for general purposes and has no legal force or effect.
                Visit the", 
@@ -64,7 +86,7 @@ ui <- fluidPage(theme = shinytheme("cerulean"),
                br(),br(),
               
       ## LAST UPDATED TEXT -----
-               "Last Modified: 11/20/2026"), #UPDATE EVERY TIME
+               "Last Modified: 12/15/2026"), #UPDATE EVERY TIME
       
       ## Contact Email -----
       tags$p("Email:", tags$a(href = "mailto:gulfcouncil@gulfcouncil.org", 
