@@ -86,7 +86,7 @@ ui <- fluidPage(theme = shinytheme("cerulean"),
                br(),br(),
               
       ## LAST UPDATED TEXT -----
-               "Last Modified: 12/15/2026"), #UPDATE EVERY TIME
+               "Last Modified: 12/18/2026"), #UPDATE EVERY TIME
       
       ## Contact Email -----
       tags$p("Email:", tags$a(href = "mailto:gulfcouncil@gulfcouncil.org", 
